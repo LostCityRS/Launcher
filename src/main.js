@@ -460,7 +460,6 @@ function createWindow() {
         const command = commands.find((c) => isAvailable(c) && c.shortcuts.some((shortcut) => matchesShortcut(input, shortcut)));
 
         if (command) {
-            event.preventDefault();
             command.run();
         }
     });
