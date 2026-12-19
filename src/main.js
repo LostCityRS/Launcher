@@ -1,5 +1,5 @@
 const { URL } = require('url');
-const { app, BrowserWindow, Menu, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, Menu } = require('electron');
 const { updateElectronApp } = require('update-electron-app');
 const windowStateKeeper = require('electron-window-state');
 
@@ -97,8 +97,6 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-    powerSaveBlocker.start('prevent-display-sleep');
-
     createWindow();
 
     app.on('activate', () => {
