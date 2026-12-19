@@ -112,13 +112,13 @@ function openExternal(url) {
     }
 }
 
-function shortcutLabel({ key, mod, ctrl, shift }) {
-    return [ctrl && 'Ctrl', mod && 'CmdOrCtrl', shift && 'Shift', key.length === 1 ? key.toUpperCase() : key]
+function shortcutLabel({ key, mod, ctrl, alt, shift }) {
+    return [ctrl && 'Ctrl', mod && 'CmdOrCtrl', alt && 'Alt', shift && 'Shift', key.length === 1 ? key.toUpperCase() : key.replace(/^Arrow/, '')]
         .filter(Boolean)
         .join('+');
 }
 
-function matchesShortcut(input, { key, mod, ctrl, shift }) {
+function matchesShortcut(input, { key, mod, ctrl, alt, shift }) {
     const command = isMac ? input.meta : input.control;
     const control = isMac ? input.control : input.meta;
 
@@ -126,7 +126,7 @@ function matchesShortcut(input, { key, mod, ctrl, shift }) {
         command === Boolean(mod) &&
         control === Boolean(ctrl) &&
         input.shift === Boolean(shift) &&
-        !input.alt;
+        input.alt === Boolean(alt);
 }
 
 function createWindow() {
@@ -149,6 +149,7 @@ function createWindow() {
         width: mainWindowState.width,
         height: mainWindowState.height,
         show: false,
+        autoHideMenuBar: true,
         webPreferences: {
             pageVisibility: true,
             backgroundThrottling: false
@@ -167,12 +168,6 @@ function createWindow() {
     let menu = null;
 
     const updateLayout = () => {
-        if (!isMac) {
-            const hideMenuBar = (gameOnly && onClientPage) || win.isFullScreen();
-            win.setAutoHideMenuBar(hideMenuBar);
-            win.setMenuBarVisibility(!hideMenuBar);
-        }
-
         const active = gameOnly && onClientPage && canvasRatio !== null;
         win.setAspectRatio(active ? canvasRatio : 0);
 
@@ -262,6 +257,29 @@ function createWindow() {
         })),
         {
             menu: 'game',
+            separator: true,
+            label: 'Back',
+            shortcuts: isMac ? [{ key: '[', mod: true }] : [{ key: 'ArrowLeft', alt: true }],
+            run: () => {
+                const history = win.webContents.navigationHistory;
+                if (history.canGoBack() && confirmLeaveGame()) {
+                    history.goBack();
+                }
+            }
+        },
+        {
+            menu: 'game',
+            label: 'Forward',
+            shortcuts: isMac ? [{ key: ']', mod: true }] : [{ key: 'ArrowRight', alt: true }],
+            run: () => {
+                const history = win.webContents.navigationHistory;
+                if (history.canGoForward() && confirmLeaveGame()) {
+                    history.goForward();
+                }
+            }
+        },
+        {
+            menu: 'game',
             label: 'Home',
             shortcuts: isMac ? [{ key: 'h', mod: true, shift: true }] : [{ key: 'h', mod: true }],
             run: () => confirmLeaveGame() && load(GAMES.get(game).url)
@@ -322,8 +340,32 @@ function createWindow() {
             available: () => onClientPage,
             shortcuts: [{ key: 'f', mod: true, shift: true }],
             run: () => setGameOnly(!gameOnly)
+        },
+        {
+            available: () => gameOnly && onClientPage,
+            shortcuts: [{ key: 'Escape' }],
+            run: () => setGameOnly(false)
+        },
+        {
+            menu: 'help',
+            label: 'Keyboard Shortcuts',
+            shortcuts: [{ key: 'F1' }],
+            run: () => showShortcuts()
         }
     ];
+
+    const showShortcuts = () => dialog.showMessageBox(win, {
+        type: 'info',
+        title: 'Lost City Launcher',
+        message: 'Keyboard Shortcuts',
+        detail: [
+            'Menu: Alt',
+            ...commands
+                .filter((command) => command.label && command.menu !== 'help')
+                .map((command) => `${command.label}: ${command.shortcuts.map(shortcutLabel).join(', ').replace(/CmdOrCtrl/g, 'Ctrl')}`),
+            'Exit Game Only: Escape'
+        ].join('\n')
+    });
 
     const isAvailable = (command) => !command.available || command.available();
 
@@ -336,7 +378,7 @@ function createWindow() {
                 label: command.label,
                 type: command.type,
                 checked: command.checked ? command.checked() : false,
-                visible: isAvailable(command),
+                enabled: isAvailable(command),
                 accelerator: shortcutLabel(command.shortcuts[0]),
                 registerAccelerator: false,
                 click: command.run
@@ -347,7 +389,7 @@ function createWindow() {
         ...(isMac ? [{ role: 'appMenu' }, { role: 'editMenu' }] : []),
         { label: 'Game', submenu: menuItems('game') },
         { label: 'View', submenu: menuItems('view') },
-        ...(isMac ? [{ role: 'windowMenu' }] : [])
+        ...(isMac ? [{ role: 'windowMenu' }] : [{ label: 'Help', submenu: menuItems('help') }])
     ]);
     Menu.setApplicationMenu(menu);
 
@@ -398,7 +440,7 @@ function createWindow() {
 
         onClientPage = protocol === 'https:' && pathname === '/client';
         canvasRatio = null;
-        menu.getMenuItemById('game-only').visible = onClientPage;
+        menu.getMenuItemById('game-only').enabled = onClientPage;
         updateLayout();
 
         if (!onClientPage) {
