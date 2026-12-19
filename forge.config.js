@@ -1,3 +1,4 @@
+const { version } = require('./package.json');
 const { FusesPlugin } = require('@electron-forge/plugin-fuses');
 const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 
@@ -10,12 +11,23 @@ module.exports = {
         }
     },
     rebuildConfig: {},
+    hooks: {
+        // on macOS the executable name would replace the Dock name
+        prePackage: async (forgeConfig, platform) => {
+            if (platform === 'darwin') {
+                delete forgeConfig.packagerConfig.executableName;
+            } else {
+                forgeConfig.packagerConfig.executableName = 'lc-launcher';
+            }
+        }
+    },
     makers: [
         // Windows
         {
             name: '@electron-forge/maker-squirrel',
             config: {
-                setupIcon: 'assets/icon.ico'
+                setupIcon: 'assets/icon.ico',
+                setupExe: `lc-launcher-${version} Setup.exe`
             },
         },
         // Universal
